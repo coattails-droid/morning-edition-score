@@ -404,7 +404,7 @@ function update(t, force){
       if (systems[si]){
         systems[si].classList.add('now');
         if (follow){ var dest = Math.max(0, systems[si].offsetTop - 8);
-          scoreEl.scrollTo({top: dest, behavior: Math.abs(dest - scoreEl.scrollTop) > 900 ? 'auto' : 'smooth'}); }
+          scoreEl.scrollTo({top: dest, behavior: Math.abs(dest - scoreEl.scrollTop) > 900 ? 'instant' : 'smooth'}); }
       }
     }
   } else {
