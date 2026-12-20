@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sunlight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>(function(){try{var t=localStorage.getItem('coattails-theme');document.documentElement.setAttribute('data-theme',t==='warmgray'?'warmgray':'sunlight');}catch(e){document.documentElement.setAttribute('data-theme','sunlight');}})();</script>
+<title>Morning Edition — the score, playing</title>
+<meta name="description" content="Morning Edition, the piano concerto movement, as a solo piano reduction that plays itself: every note lights up in the sheet music while the keyboard below shows the hands at work.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://coattails-droid.github.io/morning-edition-score/">
+<meta property="og:title" content="Morning Edition — the score, playing">
+<meta property="og:description" content="128 bars of solo piano, with the notes lighting up in the score and on the keyboard as Alexander Holm's Salamander grand plays them.">
+<meta name="twitter:card" content="summary">
+<style>
+  body { background:#000; color:#e8e4d8; font-family:monospace; margin:0;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  h1 { font-size:24px; letter-spacing:4px; margin:22px 0 4px; font-weight:normal; text-align:center; padding:0 12px;
+       background:linear-gradient(90deg,#b6ff00,#00ff66,#00f0ff,#2e6bff,#8b2bff,#ff2bd6);
+       -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .credit { font-size:14px; color:#b8b2a4; text-align:center; margin:0 0 6px; letter-spacing:0.4px; padding:0 16px;}
+  .sub { font-size:12.5px; color:#8a8578; margin-bottom:10px; letter-spacing:1px; text-align:center; padding:0 16px; line-height:1.7; max-width:760px;}
+  .sec { font-size:12.5px; letter-spacing:2px; color:#00f0ff; margin:16px 0 6px; }
+  .row { display:flex; gap:8px; margin:6px 0; align-items:center; flex-wrap:wrap; justify-content:center; max-width:900px; padding:0 10px;}
+  button { background:#1a1a1a; color:#e8e4d8; border:1px solid #3a3a3a; border-radius:6px;
+           font-family:monospace; font-size:13px; padding:8px 13px; cursor:pointer; letter-spacing:1px;}
+  button:hover { background:#2a2a2a; }
+  button.on { border-color:#00f0ff; color:#00f0ff; background:#04222a; }
+  button.big { font-size:19px; padding:15px 38px; border-radius:8px; border-color:#00f0ff; color:#00f0ff;}
+  button.big.playing { background:#00f0ff; color:#000; }
+  button.chapter { font-size:11.5px; padding:7px 10px; white-space:nowrap; }
+  #chapters { flex-wrap:nowrap; overflow-x:auto; max-width:min(1120px,96vw); justify-content:flex-start; padding-bottom:4px; scrollbar-width:thin; }
+  button.chapter.now { border-color:#ff2bd6; color:#ff2bd6; background:#2a0422; }
+  .readout { font-size:14px; color:#8a8578; text-align:center; line-height:1.9; max-width:720px; padding:6px 16px 12px;}
+  .readout b { color:#e8e4d8; font-weight:normal;}
+  .readout a { color:#00f0ff; }
+  .note { font-size:11.5px; color:#5a554a; }
+  input[type=range] { accent-color:#00f0ff; }
+  #seek { width:min(860px,92vw); height:28px; cursor:pointer; }
+  #nowPlaying { font-size:13px; letter-spacing:1.5px; color:#8a8578; text-align:center; min-height:20px; padding:0 12px;}
+  #nowPlaying b { color:#e8e4d8; font-weight:normal; }
+  #nowPlaying .sect { color:#ff2bd6; }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; font-size:11.5px; color:#8a8578; letter-spacing:1px; margin:4px 0 10px; padding:0 12px;}
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px;}
+
+  /* ---------- the score: artwork, so it stays on black in both themes ---------- */
+  #stage { width:min(1120px,96vw); }
+  #score { border:1px solid #2a2a2a; border-radius:8px; background:#000; height:clamp(330px,47vh,560px);
+           overflow-y:auto; overflow-x:hidden; scroll-behavior:smooth; position:relative; }
+  .system { padding:6px 4px 0; border-bottom:1px solid #161616; }
+  .system.now { background:#070b0c; }
+  .syslabel { font-size:11.5px; letter-spacing:2px; color:#5a554a; padding:4px 12px 0; display:flex; gap:14px; flex-wrap:wrap;}
+  .syslabel .mark { color:#ff2bd6; letter-spacing:2px; }
+  .syslabel .cue { color:#8a8578; letter-spacing:1px; font-style:italic; }
+  .system svg { display:block; }
+  #score svg path { fill:#d8d2c2; stroke:#d8d2c2; }
+  #score svg rect { fill:#d8d2c2; }
+  #score svg text { fill:#8a8578; font-family:monospace; }
+  /* note groups get voice classes; .ring = sounding through the pedal, .on = struck now */
+  #score .v-melody.ring path { fill:#8a1668; stroke:#8a1668; }
+  #score .v-arp.ring path    { fill:#0b6b78; stroke:#0b6b78; }
+  #score .v-lh.ring path     { fill:#4d6b00; stroke:#4d6b00; }
+  #score .v-melody.on path { fill:#ff2bd6 !important; stroke:#ff2bd6 !important; }
+  #score .v-arp.on path    { fill:#00f0ff !important; stroke:#00f0ff !important; }
+  #score .v-lh.on path     { fill:#b6ff00 !important; stroke:#b6ff00 !important; }
+
+  /* ---------- keyboard ---------- */
+  #keys { position:sticky; bottom:8px; z-index:5; width:100%; height:150px; margin-top:10px; border:1px solid #2a2a2a;
+          border-radius:8px; background:#000; overflow:hidden; }
+  .wkey { position:absolute; top:0; height:100%; background:#e8e4d8; border-right:1px solid #2a2a2a; box-sizing:border-box; }
+  .bkey { position:absolute; top:0; height:62%; background:#111; border:1px solid #2a2a2a; border-top:none;
+          box-sizing:border-box; z-index:2; border-radius:0 0 3px 3px; }
+  .wkey .cname { position:absolute; bottom:5px; left:0; right:0; text-align:center; font-size:9px; color:#8a8578; letter-spacing:0; }
+  .k-melody-ring { background:#8a1668 !important; } .k-arp-ring { background:#0b6b78 !important; } .k-lh-ring { background:#4d6b00 !important; }
+  .k-melody-on { background:#ff2bd6 !important; } .k-arp-on { background:#00f0ff !important; } .k-lh-on { background:#b6ff00 !important; }
+  @media (max-width:640px){
+    h1{font-size:19px; letter-spacing:3px;}
+    #score{height:46vh;}
+    #keys{height:104px;}
+    .sub{display:none;}
+    .legend{gap:8px; font-size:10px; margin-bottom:6px;}
+    .legend span:last-child{display:none;}
+    .credit{font-size:12.5px;}
+    .wkey .cname{display:none;}
+    button.big{font-size:17px; padding:13px 28px;}
+  }
+
+  footer.lkf { max-width: 860px; margin: 44px auto 0; border-top: 1px solid #3a362c; padding: 26px 20px 40px; text-align: center; }
+  .lkf .socials { display: flex; justify-content: center; gap: 14px; margin-bottom: 16px; }
+  .lkf .socials a { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border: 1px solid #3a362c; border-radius: 50%; color: #e8e2d4; }
+  .lkf .socials a:hover { border-color: #ffc46e; color: #ffc46e; }
+  .lkf .socials svg { width: 21px; height: 21px; fill: currentColor; }
+  .lkf .fine { color: #9a937f; font-size: 14.5px; }
+
+  /* ---------- theme toggle (branding guide v1.1) ---------- */
+  html { color-scheme: dark; }
+  html[data-theme="warmgray"] { color-scheme: light; }
+  .theme-toggle{ display:flex; gap:2px; border:1px solid #3a3a3a; border-radius:999px; padding:2px; margin-top:14px; }
+  .theme-toggle button{ border:none; background:transparent; border-radius:999px; padding:6px 16px; }
+  .theme-toggle button[aria-pressed="true"]{ background:#04222a; color:#00f0ff; }
+  .theme-toggle button:focus-visible{ outline:2px solid #00f0ff; outline-offset:2px; }
+  /* Light (warm gray): text + buttons monochrome. The score and keyboard
+     are the artwork, so they keep their own colors in both themes —
+     the same rule the synth page uses for its canvas. */
+  html[data-theme="warmgray"] body { background:#E8E4DC; color:#111110; }
+  html[data-theme="warmgray"] h1 { background:none; -webkit-background-clip:initial; background-clip:initial; color:#111110; }
+  html[data-theme="warmgray"] .credit { color:#3a352a; }
+  html[data-theme="warmgray"] .sub, html[data-theme="warmgray"] #nowPlaying,
+  html[data-theme="warmgray"] .legend { color:#4a4436; }
+  html[data-theme="warmgray"] .sec { color:#111110 !important; }
+  html[data-theme="warmgray"] .readout { color:#111110; }
+  html[data-theme="warmgray"] .readout b, html[data-theme="warmgray"] #nowPlaying b { color:#111110; }
+  html[data-theme="warmgray"] .readout a, html[data-theme="warmgray"] #nowPlaying .sect { color:#111110; }
+  html[data-theme="warmgray"] .note { color:#55503f; }
+  html[data-theme="warmgray"] button { background:#F4F0E6; color:#111110; border-color:#b9b2a2; }
+  html[data-theme="warmgray"] button:hover { background:#fffdf6; }
+  html[data-theme="warmgray"] button.on, html[data-theme="warmgray"] button.chapter.now { background:#111110; color:#F5F2EB; border-color:#111110; }
+  html[data-theme="warmgray"] button.big { background:#111110; color:#F5F2EB; border-color:#111110; }
+  html[data-theme="warmgray"] button.big.playing { background:#F5F2EB; color:#111110; border-color:#111110; }
+  html[data-theme="warmgray"] input[type=range] { accent-color:#111110; }
+  html[data-theme="warmgray"] .theme-toggle{ border-color:#b9b2a2; }
+  html[data-theme="warmgray"] .theme-toggle button{ background:transparent; color:#111110; }
+  html[data-theme="warmgray"] .theme-toggle button[aria-pressed="true"]{ background:#111110; color:#F5F2EB; }
+  html[data-theme="warmgray"] .theme-toggle button:focus-visible{ outline-color:#111110; }
+  html[data-theme="warmgray"] footer.lkf { border-top-color:#CFC9BB; }
+  html[data-theme="warmgray"] .lkf .socials a { border-color:#CFC9BB; color:#111110; }
+  html[data-theme="warmgray"] .lkf .socials a:hover { border-color:#111110; color:#111110; }
+  html[data-theme="warmgray"] .lkf .fine { color:#57534A; }
+</style>
+</head>
+<body>
+<div class="theme-toggle" role="group" aria-label="Theme">
+  <button type="button" data-set-theme="sunlight" aria-pressed="true">Dark</button>
+  <button type="button" data-set-theme="warmgray" aria-pressed="false">Light</button>
+</div>
+<h1>MORNING EDITION</h1>
+<div class="credit">The piano concerto movement as a solo piano reduction — designed by Calvin Fought (Coattails) in collaboration with Muse.</div>
+<div class="sub">128 bars at 75 BPM, played on Alexander Holm's Salamander grand. Every note lights up in the score as it sounds, and the keyboard below shows the hands at work. The pedal changes with every bar, so a key keeps glowing while its note rings.</div>
+
+<div class="row" style="margin-top:8px">
+  <button id="playBtn" class="big">▶ PLAY</button>
+  <button id="restartBtn">↺ START</button>
+  <button id="followBtn" class="on">FOLLOW SCORE</button>
+</div>
+<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+<div id="nowPlaying"><b>0:00</b> / 6:58 &nbsp;·&nbsp; bar <b>1</b> of 128 &nbsp;·&nbsp; <span class="sect">Introduction</span></div>
+<div class="row" id="chapters"></div>
+<div class="legend">
+  <span><i style="background:#ff2bd6"></i>MELODY</span>
+  <span><i style="background:#00f0ff"></i>THE ARPEGGIO FIGURE — down, up, down, up, down, up, up</span>
+  <span><i style="background:#b6ff00"></i>LEFT HAND</span>
+  <span>bright = struck now · dim = ringing through the pedal</span>
+</div>
+
+<div id="stage">
+  <div id="score" aria-label="Sheet music, scrolling with the performance"></div>
+  <div id="keys" aria-label="Piano keyboard showing the notes being played"></div>
+</div>
+
+<div class="sec" style="color:#8b2bff">THE PIECE</div>
+<div class="readout">This started as the quiet piano refrain under Crigget Magazine, a daily Toledo news Reel with a frog in a folded newspaper boat. Some of the news can be rather somber, but the refrain picks me up. First it grew into <b>Morning Edition</b>, then into a seven-minute concerto movement for piano and orchestra, and this page holds the last step: the whole movement reduced to one piano, so one person can play it. The right hand carries the arpeggio figure with the melody singing above it in its own voice, the left hand takes the roots and chord tones, and where the strings or horns had the melody in the recording, the piano has it here. There is no cadenza. The showmanship stays in the arpeggiations.</div>
+<div class="sec" style="color:#ff2bd6">TAKE IT WITH YOU</div>
+<div class="readout">
+  <a href="morning-edition-sheet-music.pdf" download>Sheet music (PDF, 6 pages)</a> ·
+  <a href="morning-edition-sheet-music.midi" download>MIDI of the reduction</a> ·
+  <a href="morning-edition-solo-piano.mp3" download>The recording (MP3)</a><br><br>
+  Piano: Salamander Grand Piano by Alexander Holm, a Yamaha C5 recorded note by note and used here under <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0</a>. The notation on this page comes from the same musical data that engraved the PDF and rendered the audio, so the page can't drift from the recording — the highlights even follow the slight broadening over the final four bars. Notation rendered with VexFlow (MIT), vendored into this repo so the page stands on its own.</div>
+
+<footer class="lkf">
+  <div class="socials">
+    <a href="https://www.facebook.com/calvinfought/" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg></a>
+    <a href="https://www.instagram.com/coattails47/" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c3.2 0 3.6 0 4.9.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.9.1s-3.6 0-4.9-.1c-3.3-.1-4.8-1.7-4.9-4.9-.1-1.3-.1-1.6-.1-4.8s0-3.6.1-4.8C2.4 4 4 2.4 7.2 2.3c1.2-.1 1.6-.1 4.8-.1zM12 0C8.7 0 8.3 0 7 .1 2.7.3.3 2.7.1 7 0 8.3 0 8.7 0 12s0 3.7.1 5c.2 4.3 2.6 6.7 6.9 6.9 1.3.1 1.7.1 5 .1s3.7 0 5-.1c4.3-.2 6.7-2.6 6.9-6.9.1-1.3.1-1.7.1-5s0-3.7-.1-5C23.7 2.7 21.3.3 17 .1 15.7 0 15.3 0 12 0zm0 5.9A6.1 6.1 0 1 0 18.1 12 6.1 6.1 0 0 0 12 5.9zm0 10.1A4 4 0 1 1 16 12a4 4 0 0 1-4 4zm6.4-11.8a1.4 1.4 0 1 1-1.4 1.4 1.4 1.4 0 0 1 1.4-1.4z"/></svg></a>
+    <a href="https://x.com/calvin_fought" aria-label="X" title="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg></a>
+    <a href="https://www.youtube.com/@coattails47" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M21.58 7.19a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.82.42A2.5 2.5 0 0 0 2.42 7.19 25.9 25.9 0 0 0 2 12a25.9 25.9 0 0 0 .42 4.81 2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.82-.42a2.5 2.5 0 0 0 1.76-1.77A25.9 25.9 0 0 0 22 12a25.9 25.9 0 0 0-.42-4.81zM10 15.13V8.87L15.25 12z"/></svg></a>
+    <a href="https://www.twitch.tv/coattails_47" aria-label="Twitch" title="Twitch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.429l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg></a>
+    <a href="https://ko-fi.com/coattails" aria-label="Ko-fi" title="Ko-fi"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M3 8h14v5.2c0 3-2.5 5.3-5.5 5.3h-3C5.5 18.5 3 16.2 3 13.2V8zM17 10.2h1.6c1.7 0 3 1.3 3 3s-1.3 3-3 3H17v-2h1.6c.6 0 1-.4 1-1s-.4-1-1-1H17v-2zM10 15.8c-.3-.2-3-2.2-3-4 0-.9.7-1.7 1.6-1.7.6 0 1.1.3 1.4.8.3-.5.8-.8 1.4-.8.9 0 1.6.8 1.6 1.7 0 1.8-2.7 3.8-3 4zM4 20.4h12a1 1 0 0 1 0 2H4a1 1 0 0 1 0-2z"/></svg></a>
+  </div>
+  <div class="fine">Calvin Fought :: Coattails :: <a href="https://artist.coattails.eth.limo/" style="color:inherit;font-weight:700;text-decoration:none">artist.coattails.eth.limo</a></div>
+</footer>
+
+<audio id="audio" src="morning-edition-solo-piano.mp3" preload="metadata"></audio>
+<script src="vexflow-bravura.js"></script>
+<script src="score-data.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   MORNING EDITION — the score, playing.
+   score-data.js carries every bar exactly as make_sheet_music.py
+   engraved it, plus the bar timings from render_solo_piano.py
+   (a breath before the first chord, steady 75 BPM, the last
+   four bars broadening). VexFlow draws real notation, so each
+   note is an element we can light; the keyboard reads the same
+   event list, pedal rings included.
+   ============================================================ */
+var VF = Vex.Flow, S = window.SCORE;
+var audio = document.getElementById('audio');
+var scoreEl = document.getElementById('score');
+var events = [], systems = [], noteSeq = 0, barsPerSystem = 0, renderedWidth = 0;
+var follow = true, currentSystem = -1, currentBar = -1, scrubbing = false;
+
+function pedalClear(b){ return b >= 127 ? S.end + 6 : S.bars[b+1].t + 0.12; }
+
+function makeNote(keys, dur, clef, stem, accs){
+  var n = new VF.StaveNote({keys:keys, duration:dur, clef:clef, stem_direction:stem, auto_stem:false});
+  (accs||[]).forEach(function(a,i){ if(a) n.addModifier(new VF.Accidental(a), i); });
+  return n;
+}
+function rest(dur, clef){
+  return new VF.StaveNote({keys:[clef==='bass' ? 'd/3' : 'b/4'], duration:dur+'r', clef:clef});
+}
+function register(note, voice, t0, t1, ring, pitches, bar){
+  var id = 'me-note-' + (noteSeq++);
+  note.setAttribute('id', id);
+  events.push({id:id, voice:voice, t0:t0, t1:t1, ring:ring, pitches:pitches, bar:bar, el:null, state:''});
+}
+
+function renderScore(){
+  var W = scoreEl.clientWidth - 8;
+  var bps = W >= 880 ? 4 : (W >= 540 ? 2 : 1);
+  if (bps === barsPerSystem && Math.abs(W - renderedWidth) < 30) return;
+  barsPerSystem = bps; renderedWidth = W;
+  events = []; systems = []; scoreEl.innerHTML = ''; currentSystem = -1;
+
+  for (var s0 = 0; s0 < 128; s0 += bps){
+    var bars = S.bars.slice(s0, s0 + bps);
+    var sys = document.createElement('div'); sys.className = 'system'; sys.dataset.start = s0;
+    var label = document.createElement('div'); label.className = 'syslabel';
+    var lab = '<span>BAR ' + (s0+1) + (bps>1 ? '–' + (s0+bars.length) : '') + '</span>';
+    bars.forEach(function(b){
+      if (b.mark) lab += '<span class="mark">' + b.mark.toUpperCase() + '</span>';
+      if (b.cue) lab += '<span class="cue">' + b.cue + '</span>';
+    });
+    label.innerHTML = lab; sys.appendChild(label);
+    var holder = document.createElement('div'); sys.appendChild(holder);
+    scoreEl.appendChild(sys); systems.push(sys);
+
+    var renderer = new VF.Renderer(holder, VF.Renderer.Backends.SVG);
+    renderer.resize(W, 292);
+    var ctx = renderer.getContext();
+
+    /* first measure carries clefs + key (and time at the very start) */
+    var extra = s0 === 0 ? 86 : 62;
+    var base = (W - 16 - extra) / bars.length;
+    var x = 8, prevMel = null, prevMelBar = -9;
+
+    bars.forEach(function(b, i){
+      var w = base + (i === 0 ? extra : 0);
+      var treble = new VF.Stave(x, 18, w), bass = new VF.Stave(x, 128, w);
+      if (i === 0){
+        treble.addClef('treble').addKeySignature('G');
+        bass.addClef('bass').addKeySignature('G');
+        if (s0 === 0){ treble.addTimeSignature('4/4'); bass.addTimeSignature('4/4'); }
+      }
+      if (b.b === 127){ treble.setEndBarType(VF.Barline.type.END); bass.setEndBarType(VF.Barline.type.END); }
+      treble.setContext(ctx).draw(); bass.setContext(ctx).draw();
+      if (i === 0){
+        new VF.StaveConnector(treble, bass).setType('brace').setContext(ctx).draw();
+        new VF.StaveConnector(treble, bass).setType('singleLeft').setContext(ctx).draw();
+      }
+      new VF.StaveConnector(treble, bass).setType('singleRight').setContext(ctx).draw();
+
+      var voicesT = [], beams = [], ties = [];
+      /* melody — whole notes, tied where written */
+      var melNotes = [];
+      if (b.mel){
+        var mn = makeNote([b.mel.k], 'w', 'treble', 1, [b.mel.acc]);
+        melNotes.push(mn);
+        register(mn, 'melody', b.t, b.t + b.len, pedalClear(b.b), [b.mel.p], b.b);
+        if ((b.mel.tie === 'from' || b.mel.tie === 'both')){
+          ties.push(new VF.StaveTie({first_note:(prevMelBar === b.b-1 ? prevMel : null), last_note:mn, first_indexes:[0], last_indexes:[0]}));
+        }
+        prevMel = mn; prevMelBar = b.b;
+      } else { melNotes.push(rest('w','treble')); prevMel = null; }
+      var vMel = new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(melNotes);
+      voicesT.push(vMel);
+
+      /* the arpeggio figure — eighth notes, stems down */
+      var vArp = null;
+      if (b.arp.length){
+        var arpNotes = b.arp.map(function(a, s){
+          if (!a) return rest('8','treble');
+          var n = makeNote([a.k], '8', 'treble', -1, [a.acc]);
+          var t0 = b.t + s * b.len / 8;
+          register(n, 'arp', t0, t0 + b.len/8, pedalClear(b.b), [a.p], b.b);
+          return n;
+        });
+        if (b.dyn){
+          var first = arpNotes[b.arp.findIndex(function(a){return a;})] || melNotes[0];
+          var ann = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+          ann.setFont('serif', 15, 'bold italic'); first.addModifier(ann, 0);
+        }
+        [arpNotes.slice(0,4), arpNotes.slice(4,8)].forEach(function(group, gi){
+          var run = [];
+          group.forEach(function(n, j){
+            if (b.arp[gi*4+j]) run.push(n);
+            else { if (run.length > 1) beams.push(new VF.Beam(run)); run = []; }
+          });
+          if (run.length > 1) beams.push(new VF.Beam(run));
+        });
+        vArp = new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(arpNotes);
+        voicesT.push(vArp);
+      } else if (b.dyn && b.mel){
+        var a2 = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+        a2.setFont('serif', 15, 'bold italic'); melNotes[0].addModifier(a2, 0);
+      }
+
+      /* left hand */
+      var lhNotes = b.lh.map(function(e, j){
+        if (e.rest) return rest(e.d,'bass');
+        var n = makeNote(e.ks, e.d, 'bass', 1, e.accs);
+        var t0 = b.t + e.f * b.len;
+        var nextF = (j+1 < b.lh.length && !b.lh[j+1].rest) ? b.lh[j+1].f : (j+2 < b.lh.length ? b.lh[j+2].f : 1);
+        register(n, 'lh', t0, b.t + Math.max(nextF, e.f + 0.125) * b.len, pedalClear(b.b), e.ps, b.b);
+        if (e.fermata) n.addModifier(new VF.Articulation('a@a').setPosition(VF.Modifier.Position.ABOVE), 0);
+        return n;
+      });
+      var vLH = new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(lhNotes);
+
+      var fmt = new VF.Formatter().joinVoices(voicesT).joinVoices([vLH]);
+      fmt.format(voicesT.concat([vLH]), Math.max(60, treble.getNoteEndX() - treble.getNoteStartX() - 12));
+      voicesT.forEach(function(v){ v.draw(ctx, treble); });
+      vLH.draw(ctx, bass);
+      beams.forEach(function(bm){ bm.setContext(ctx).draw(); });
+      ties.forEach(function(t){ t.setContext(ctx).draw(); });
+      x += w;
+    });
+  }
+  /* now that everything is drawn, grab each note's SVG group */
+  events.forEach(function(e){
+    e.el = document.getElementById('vf-' + e.id) || document.getElementById(e.id);
+    if (e.el) e.el.classList.add('v-' + e.voice);
+  });
+  update(audio.currentTime || 0, true);
+}
+
+/* ---------- keyboard: C1–C6, the piece itself runs E1–G5 ---------- */
+var keyEls = {};
+(function buildKeys(){
+  var wrap = document.getElementById('keys'), LO = 24, HI = 84;
+  var whites = [];
+  for (var p = LO; p <= HI; p++) if ([0,2,4,5,7,9,11].indexOf(p%12) >= 0) whites.push(p);
+  var ww = 100 / whites.length, wi = {};
+  whites.forEach(function(p,i){ wi[p] = i; });
+  for (var q = LO; q <= HI; q++){
+    var el = document.createElement('div');
+    if ([0,2,4,5,7,9,11].indexOf(q%12) >= 0){
+      el.className = 'wkey'; el.style.left = (wi[q]*ww)+'%'; el.style.width = ww+'%';
+      if (q%12 === 0) el.innerHTML = '<span class="cname">C' + (q/12-1) + '</span>';
+    } else {
+      el.className = 'bkey';
+      el.style.left = ((wi[q-1]+1)*ww - ww*0.31)+'%'; el.style.width = (ww*0.62)+'%';
+    }
+    el.dataset.pitch = q; wrap.appendChild(el); keyEls[q] = el;
+  }
+})();
+
+/* ---------- sync ---------- */
+function fmt(t){ t = Math.max(0, Math.floor(t)); return Math.floor(t/60) + ':' + String(t%60).padStart(2,'0'); }
+function barAt(t){
+  var lo = 0, hi = 127;
+  while (lo < hi){ var mid = (lo+hi+1)>>1; if (S.bars[mid].t <= t) lo = mid; else hi = mid-1; }
+  return lo;
+}
+var prio = {melody:3, arp:2, lh:1}, lastKeys = {};
+function update(t, force){
+  var keys = {};
+  for (var i = 0; i < events.length; i++){
+    var e = events[i];
+    var st = (t >= e.t0 && t < e.t1) ? 'on' : (t >= e.t0 && t < e.ring) ? 'ring' : '';
+    if (e.el && (st !== e.state || force)){
+      e.el.classList.toggle('on', st === 'on');
+      e.el.classList.toggle('ring', st === 'ring');
+    }
+    e.state = st;
+    if (st) e.pitches.forEach(function(p){
+      var cur = keys[p];
+      if (!cur || (st === 'on' && cur.st !== 'on') || (st === cur.st && prio[e.voice] > prio[cur.voice]))
+        keys[p] = {voice:e.voice, st:st};
+    });
+  }
+  Object.keys(lastKeys).forEach(function(p){ if (!keys[p] && keyEls[p]) keyEls[p].className = keyEls[p].className.replace(/\s*k-\S+/g,''); });
+  Object.keys(keys).forEach(function(p){
+    var el = keyEls[p]; if (!el) return;
+    var want = 'k-' + keys[p].voice + '-' + keys[p].st;
+    if (el.className.indexOf(want) < 0) el.className = el.className.replace(/\s*k-\S+/g,'') + ' ' + want;
+  });
+  lastKeys = keys;
+
+  var b = barAt(t);
+  if (b !== currentBar || force){
+    currentBar = b;
+    var sect = S.sections[0];
+    S.sections.forEach(function(s){ if (s.bar <= b) sect = s; });
+    document.getElementById('nowPlaying').innerHTML =
+      '<b>' + fmt(t) + '</b> / ' + fmt((audio.duration || 417.6) + 0.5) + ' &nbsp;·&nbsp; bar <b>' + (b+1) +
+      '</b> of 128 &nbsp;·&nbsp; <span class="sect">' + sect.name + '</span>' +
+      (S.bars[b].ch ? ' &nbsp;·&nbsp; ' + S.bars[b].ch : '');
+    document.querySelectorAll('#chapters button').forEach(function(btn){
+      btn.classList.toggle('now', +btn.dataset.bar === sect.bar);
+    });
+    var si = Math.floor(b / (barsPerSystem || 4));
+    if (si !== currentSystem){
+      if (systems[currentSystem]) systems[currentSystem].classList.remove('now');
+      currentSystem = si;
+      if (systems[si]){
+        systems[si].classList.add('now');
+        if (follow){ var dest = Math.max(0, systems[si].offsetTop - 8);
+          scoreEl.scrollTo({top: dest, behavior: Math.abs(dest - scoreEl.scrollTop) > 900 ? 'auto' : 'smooth'}); }
+      }
+    }
+  } else {
+    var np = document.getElementById('nowPlaying');
+    if (np.firstChild) np.firstChild.textContent = fmt(t);
+  }
+  if (!scrubbing && audio.duration)
+    document.getElementById('seek').value = Math.round(1000 * t / audio.duration);
+}
+window.__updateForTest = update;
+window.__state = function(){ return {bar:currentBar, system:currentSystem, systems:systems.length,
+  on:document.querySelectorAll('#score .on').length, ring:document.querySelectorAll('#score .ring').length,
+  keys:Object.keys(lastKeys).length, scroll:scoreEl.scrollTop, bps:barsPerSystem, events:events.length}; };
+
+/* ---------- transport ---------- */
+var playBtn = document.getElementById('playBtn');
+function setPlayUI(){
+  playBtn.textContent = audio.paused ? '▶ PLAY' : '❚❚ PAUSE';
+  playBtn.classList.toggle('playing', !audio.paused);
+}
+playBtn.addEventListener('click', function(){ audio.paused ? audio.play() : audio.pause(); });
+document.getElementById('restartBtn').addEventListener('click', function(){ audio.currentTime = 0; update(0, true); });
+audio.addEventListener('play', setPlayUI); audio.addEventListener('pause', setPlayUI);
+audio.addEventListener('ended', function(){ setPlayUI(); });
+audio.addEventListener('loadedmetadata', function(){ update(audio.currentTime, true); });
+var seek = document.getElementById('seek');
+seek.addEventListener('input', function(){
+  scrubbing = true;
+  if (audio.duration){ var t = seek.value/1000 * audio.duration; update(t); }
+});
+seek.addEventListener('change', function(){
+  if (audio.duration) audio.currentTime = seek.value/1000 * audio.duration;
+  scrubbing = false; update(audio.currentTime, true);
+});
+S.sections.forEach(function(s){
+  var btn = document.createElement('button');
+  btn.className = 'chapter'; btn.dataset.bar = s.bar;
+  btn.textContent = s.name + ' · ' + (s.bar+1);
+  btn.title = 'Bar ' + (s.bar+1) + ' — ' + fmt(s.t);
+  btn.addEventListener('click', function(){
+    audio.currentTime = Math.max(0, s.t - 0.02); follow = true; syncFollow();
+    update(audio.currentTime, true); audio.play();
+  });
+  document.getElementById('chapters').appendChild(btn);
+});
+var followBtn = document.getElementById('followBtn');
+function syncFollow(){ followBtn.classList.toggle('on', follow); }
+followBtn.addEventListener('click', function(){
+  follow = !follow; syncFollow();
+  if (follow && systems[currentSystem]) scoreEl.scrollTo({top: Math.max(0, systems[currentSystem].offsetTop - 8), behavior:'smooth'});
+});
+/* a hand on the score wins: manual scrolling pauses the following */
+['wheel','touchmove'].forEach(function(ev){
+  scoreEl.addEventListener(ev, function(){ if (follow){ follow = false; syncFollow(); } }, {passive:true});
+});
+document.addEventListener('keydown', function(e){
+  if (e.code === 'Space' && !/BUTTON|INPUT/.test(document.activeElement.tagName)){
+    e.preventDefault(); audio.paused ? audio.play() : audio.pause();
+  }
+});
+(function loop(){ if (!audio.paused && !scrubbing) update(audio.currentTime); requestAnimationFrame(loop); })();
+audio.addEventListener('timeupdate', function(){ if (!scrubbing) update(audio.currentTime); });
+
+/* ---------- theme ---------- */
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('[data-set-theme]').forEach(function(b){
+    b.setAttribute('aria-pressed', String(b.dataset.setTheme === t)); });
+  try{ localStorage.setItem("coattails-theme", t); }catch(e){}
+}
+document.querySelectorAll('[data-set-theme]').forEach(function(b){
+  b.addEventListener('click', function(){ setTheme(b.dataset.setTheme); });
+});
+setTheme(document.documentElement.getAttribute('data-theme') || 'sunlight');
+
+renderScore();
+var rsz; window.addEventListener('resize', function(){ clearTimeout(rsz); rsz = setTimeout(renderScore, 200); });
+</script>
+</body>
+</html>
