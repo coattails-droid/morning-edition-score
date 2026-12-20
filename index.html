@@ -47,8 +47,14 @@
   #score { border:1px solid #2a2a2a; border-radius:8px; background:#000;
            overflow:hidden; position:relative; }
   .system { padding:6px 4px 2px; background:#070b0c; }
-  .syslabel { font-size:11.5px; letter-spacing:2px; color:#5a554a; padding:4px 12px 0; display:flex; gap:2px 14px; flex-wrap:wrap;
-              height:22px; box-sizing:border-box; overflow:hidden; align-content:flex-start;}
+  .syslabel { font-size:11.5px; letter-spacing:2px; color:#5a554a; padding:4px 6px 0; display:grid;
+              grid-template-columns:1fr 1fr 1fr; height:40px; box-sizing:border-box; overflow:hidden;}
+  .syslabel > span { text-align:center; overflow:hidden; line-height:1.5; }
+  .syslabel .side { opacity:.55; }
+  .syslabel .cur { color:#b8b2a4; }
+  .scoreholder { position:relative; }
+  .centerband { position:absolute; top:2px; bottom:4px; background:#0c1416; border-left:1px solid #1d2b2e; border-right:1px solid #1d2b2e; border-radius:4px; }
+  #score .vf-slot-side { opacity:.38; }
   .syslabel .mark { color:#ff2bd6; letter-spacing:2px; }
   .syslabel .cue { color:#8a8578; letter-spacing:1px; font-style:italic; }
   .system svg { display:block; }
@@ -73,7 +79,7 @@
   .k-melody-on { background:#ff2bd6 !important; } .k-arp-on { background:#00f0ff !important; } .k-lh-on { background:#b6ff00 !important; }
   @media (max-width:640px){
     h1{font-size:19px; letter-spacing:3px;}
-    .syslabel{height:42px;}
+    .syslabel{height:56px; font-size:10px; letter-spacing:1px;}
     #keys{height:104px;}
     .sub{display:none;}
     .legend{gap:8px; font-size:10px; margin-bottom:6px;}
@@ -150,7 +156,7 @@
 </div>
 
 <div id="stage">
-  <div id="score" aria-label="Sheet music, showing the bar being played"></div>
+  <div id="score" aria-label="Sheet music, showing three bars with the bar being played in the center"></div>
   <div id="keys" aria-label="Piano keyboard showing the notes being played"></div>
 </div>
 
@@ -207,8 +213,8 @@ function rest(dur, clef){
 }
 /* The full event list is built once, in bar order, so the keyboard
    and pedal rings stay exact even though the page only ever draws
-   the single bar being played. Drawing a bar just reattaches that
-   bar's note elements to its events. */
+   a three-bar window. Drawing the window reattaches the center
+   bar's note elements to its events; side bars carry no highlights. */
 function addEvent(voice, t0, t1, ring, pitches, bar){
   var e = {id:'me-note-' + (noteSeq++), voice:voice, t0:t0, t1:t1, ring:ring,
            pitches:pitches, bar:bar, el:null, state:''};
@@ -230,101 +236,142 @@ S.bars.forEach(function(b){
 });
 function attach(note, e){ if (e) note.setAttribute('id', e.id); }
 
-/* Draw exactly one bar — the current one — at a comfortable size.
-   There's no scrolling score and nothing to turn off: the page
-   replaces this bar with the next as the performance crosses
-   each barline. Clefs and key repeat on every bar because each
-   one now stands on its own. */
+/* Draw a three-bar window — previous, current, next — as one
+   continuous grand-staff system, with the current bar always in
+   the center slot. There's no scrolling score and nothing to
+   turn off: as the performance crosses each barline the window
+   advances by one bar. At the edges (bar 1, bar 128) the missing
+   slot stays empty so the center never wanders. Side bars are
+   quieter, and only the center bar carries note highlighting. */
+var windowBars = [];
 function renderBar(bi){
-  var b = S.bars[bi];
   var W = scoreEl.clientWidth - 8;
   renderedWidth = W; displayedBar = bi;
   events.forEach(function(e){ e.el = null; e.state = ''; });
   scoreEl.innerHTML = '';
+  windowBars = [bi-1, bi, bi+1];
 
   var sys = document.createElement('div'); sys.className = 'system'; sys.dataset.bar = bi;
   var label = document.createElement('div'); label.className = 'syslabel';
-  var lab = '<span>BAR ' + (bi+1) + '</span>';
-  if (b.mark) lab += '<span class="mark">' + b.mark.toUpperCase() + '</span>';
-  if (b.cue) lab += '<span class="cue">' + b.cue + '</span>';
-  label.innerHTML = lab; sys.appendChild(label);
-  var holder = document.createElement('div'); sys.appendChild(holder);
+  label.innerHTML = windowBars.map(function(n, i){
+    if (n < 0 || n > 127) return '<span></span>';
+    var b = S.bars[n];
+    if (i !== 1) return '<span class="side">BAR ' + (n+1) + '</span>';
+    var lab = 'BAR ' + (n+1);
+    if (b.mark) lab += ' &nbsp;<span class="mark">' + b.mark.toUpperCase() + '</span>';
+    if (b.cue) lab += '<br><span class="cue">' + b.cue + '</span>';
+    return '<span class="cur">' + lab + '</span>';
+  }).join('');
+  sys.appendChild(label);
+  var holder = document.createElement('div'); holder.className = 'scoreholder'; sys.appendChild(holder);
   scoreEl.appendChild(sys);
 
-  /* scale the engraving up now that one bar has the whole stage */
-  var scale = W >= 880 ? 1.28 : (W >= 540 ? 1.12 : 0.94);
+  /* three bars share the stage, so the engraving scales to fit
+     them all — on a phone that means a smaller staff rather than
+     dropping bars */
+  var scale = W >= 880 ? 1.02 : (W >= 540 ? 0.85 : Math.max(0.5, W/650));
   var LW = W / scale;
+  var margin = 16, slotW = (LW - margin*2) / 3;
+  var band = document.createElement('div'); band.className = 'centerband';
+  band.style.left = ((margin + slotW) / LW * 100) + '%';
+  band.style.width = (slotW / LW * 100) + '%';
+  holder.appendChild(band);
+
   var renderer = new VF.Renderer(holder, VF.Renderer.Backends.SVG);
   renderer.resize(W, Math.round(292 * scale));
   var ctx = renderer.getContext();
   ctx.scale(scale, scale);
+  var svg = holder.querySelector('svg');
+  if (svg){ svg.style.position = 'relative'; svg.style.zIndex = '1'; }
 
-  var w = Math.min(LW - 30, 640), x = (LW - w) / 2 + 4;
-  var treble = new VF.Stave(x, 18, w), bass = new VF.Stave(x, 128, w);
-  treble.addClef('treble').addKeySignature('G');
-  bass.addClef('bass').addKeySignature('G');
-  if (bi === 0){ treble.addTimeSignature('4/4'); bass.addTimeSignature('4/4'); }
-  if (bi === 127){ treble.setEndBarType(VF.Barline.type.END); bass.setEndBarType(VF.Barline.type.END); }
-  treble.setContext(ctx).draw(); bass.setContext(ctx).draw();
-  new VF.StaveConnector(treble, bass).setType('brace').setContext(ctx).draw();
-  new VF.StaveConnector(treble, bass).setType('singleLeft').setContext(ctx).draw();
-  new VF.StaveConnector(treble, bass).setType('singleRight').setContext(ctx).draw();
+  var melBySlot = [null, null, null];
+  var firstExisting = windowBars.findIndex(function(n){ return n >= 0 && n <= 127; });
 
-  var voicesT = [], beams = [], ties = [];
-  /* melody — whole notes; a tie that crosses the barline is drawn
-     as a partial arc, in or out, since the neighbour isn't shown */
-  var melNotes = [];
-  if (b.mel){
-    var mn = makeNote([b.mel.k], 'w', 'treble', 1, [b.mel.acc]);
-    melNotes.push(mn); attach(mn, b._melEv);
-    if (b.mel.tie === 'from' || b.mel.tie === 'both')
-      ties.push(new VF.StaveTie({first_note:null, last_note:mn, first_indexes:[0], last_indexes:[0]}));
-    if (b.mel.tie === 'to' || b.mel.tie === 'both')
-      ties.push(new VF.StaveTie({first_note:mn, last_note:null, first_indexes:[0], last_indexes:[0]}));
-  } else { melNotes.push(rest('w','treble')); }
-  voicesT.push(new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(melNotes));
-
-  /* the arpeggio figure — eighth notes, stems down */
-  if (b.arp.length){
-    var arpNotes = b.arp.map(function(a, i){
-      if (!a) return rest('8','treble');
-      var n = makeNote([a.k], '8', 'treble', -1, [a.acc]);
-      attach(n, b._arpEv[i]); return n;
-    });
-    if (b.dyn){
-      var first = arpNotes[b.arp.findIndex(function(a){return a;})] || melNotes[0];
-      var ann = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
-      ann.setFont('serif', 15, 'bold italic'); first.addModifier(ann, 0);
+  windowBars.forEach(function(n, slot){
+    if (n < 0 || n > 127) return;
+    var b = S.bars[n], isCur = slot === 1;
+    ctx.openGroup(isCur ? 'slot-current' : 'slot-side');
+    var x = margin + slot * slotW, w = slotW;
+    var treble = new VF.Stave(x, 18, w), bass = new VF.Stave(x, 128, w);
+    if (slot === firstExisting){
+      treble.addClef('treble').addKeySignature('G');
+      bass.addClef('bass').addKeySignature('G');
+      if (n === 0){ treble.addTimeSignature('4/4'); bass.addTimeSignature('4/4'); }
     }
-    [arpNotes.slice(0,4), arpNotes.slice(4,8)].forEach(function(group, gi){
-      var run = [];
-      group.forEach(function(n, j){
-        if (b.arp[gi*4+j]) run.push(n);
-        else { if (run.length > 1) beams.push(new VF.Beam(run)); run = []; }
+    if (n === 127){ treble.setEndBarType(VF.Barline.type.END); bass.setEndBarType(VF.Barline.type.END); }
+    treble.setContext(ctx).draw(); bass.setContext(ctx).draw();
+    if (slot === firstExisting){
+      new VF.StaveConnector(treble, bass).setType('brace').setContext(ctx).draw();
+      new VF.StaveConnector(treble, bass).setType('singleLeft').setContext(ctx).draw();
+    }
+    new VF.StaveConnector(treble, bass).setType('singleRight').setContext(ctx).draw();
+
+    var voicesT = [], beams = [];
+    var melNotes = [];
+    if (b.mel){
+      var mn = makeNote([b.mel.k], 'w', 'treble', 1, [b.mel.acc]);
+      melNotes.push(mn); melBySlot[slot] = mn;
+      if (isCur) attach(mn, b._melEv);
+    } else { melNotes.push(rest('w','treble')); }
+    voicesT.push(new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(melNotes));
+
+    if (b.arp.length){
+      var arpNotes = b.arp.map(function(a, i){
+        if (!a) return rest('8','treble');
+        var note = makeNote([a.k], '8', 'treble', -1, [a.acc]);
+        if (isCur) attach(note, b._arpEv[i]); return note;
       });
-      if (run.length > 1) beams.push(new VF.Beam(run));
+      if (b.dyn){
+        var first = arpNotes[b.arp.findIndex(function(a){return a;})] || melNotes[0];
+        var ann = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+        ann.setFont('serif', 15, 'bold italic'); first.addModifier(ann, 0);
+      }
+      [arpNotes.slice(0,4), arpNotes.slice(4,8)].forEach(function(group, gi){
+        var run = [];
+        group.forEach(function(note, j){
+          if (b.arp[gi*4+j]) run.push(note);
+          else { if (run.length > 1) beams.push(new VF.Beam(run)); run = []; }
+        });
+        if (run.length > 1) beams.push(new VF.Beam(run));
+      });
+      voicesT.push(new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(arpNotes));
+    } else if (b.dyn && b.mel){
+      var a2 = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
+      a2.setFont('serif', 15, 'bold italic'); melNotes[0].addModifier(a2, 0);
+    }
+
+    var lhNotes = b.lh.map(function(e, j){
+      if (e.rest) return rest(e.d,'bass');
+      var note = makeNote(e.ks, e.d, 'bass', 1, e.accs);
+      if (isCur) attach(note, b._lhEv[j]);
+      if (e.fermata) note.addModifier(new VF.Articulation('a@a').setPosition(VF.Modifier.Position.ABOVE), 0);
+      return note;
     });
-    voicesT.push(new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(arpNotes));
-  } else if (b.dyn && b.mel){
-    var a2 = new VF.Annotation(b.dyn).setVerticalJustification(VF.Annotation.VerticalJustify.BOTTOM);
-    a2.setFont('serif', 15, 'bold italic'); melNotes[0].addModifier(a2, 0);
-  }
+    var vLH = new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(lhNotes);
 
-  /* left hand */
-  var lhNotes = b.lh.map(function(e, j){
-    if (e.rest) return rest(e.d,'bass');
-    var n = makeNote(e.ks, e.d, 'bass', 1, e.accs);
-    attach(n, b._lhEv[j]);
-    if (e.fermata) n.addModifier(new VF.Articulation('a@a').setPosition(VF.Modifier.Position.ABOVE), 0);
-    return n;
+    var fmt2 = new VF.Formatter().joinVoices(voicesT).joinVoices([vLH]);
+    fmt2.format(voicesT.concat([vLH]), Math.max(50, treble.getNoteEndX() - treble.getNoteStartX() - 10));
+    voicesT.forEach(function(v){ v.draw(ctx, treble); });
+    vLH.draw(ctx, bass);
+    beams.forEach(function(bm){ bm.setContext(ctx).draw(); });
+    ctx.closeGroup();
   });
-  var vLH = new VF.Voice({num_beats:4, beat_value:4}).setStrict(false).addTickables(lhNotes);
 
-  var fmt = new VF.Formatter().joinVoices(voicesT).joinVoices([vLH]);
-  fmt.format(voicesT.concat([vLH]), Math.max(60, treble.getNoteEndX() - treble.getNoteStartX() - 12));
-  voicesT.forEach(function(v){ v.draw(ctx, treble); });
-  vLH.draw(ctx, bass);
-  beams.forEach(function(bm){ bm.setContext(ctx).draw(); });
+  /* ties: proper arcs between visible neighbours, partial arcs
+     where a tie leaves the window */
+  var ties = [];
+  windowBars.forEach(function(n, slot){
+    if (n < 0 || n > 127 || !melBySlot[slot]) return;
+    var tie = S.bars[n].mel && S.bars[n].mel.tie;
+    if ((tie === 'to' || tie === 'both')){
+      if (slot < 2 && melBySlot[slot+1])
+        ties.push(new VF.StaveTie({first_note:melBySlot[slot], last_note:melBySlot[slot+1], first_indexes:[0], last_indexes:[0]}));
+      else if (n < 127)
+        ties.push(new VF.StaveTie({first_note:melBySlot[slot], last_note:null, first_indexes:[0], last_indexes:[0]}));
+    }
+    if ((tie === 'from' || tie === 'both') && !(slot > 0 && melBySlot[slot-1]))
+      ties.push(new VF.StaveTie({first_note:null, last_note:melBySlot[slot], first_indexes:[0], last_indexes:[0]}));
+  });
   ties.forEach(function(t){ t.setContext(ctx).draw(); });
 
   events.forEach(function(e){
@@ -412,7 +459,11 @@ function update(t, force){
 }
 window.__updateForTest = update;
 window.__state = function(){ return {bar:currentBar, displayedBar:displayedBar,
-  systems:document.querySelectorAll('#score .system').length,
+  systems:document.querySelectorAll('#score .system').length, windowBars:windowBars.slice(),
+  sideGroups:document.querySelectorAll('#score .vf-slot-side').length,
+  currentGroups:document.querySelectorAll('#score .vf-slot-current').length,
+  bandLeft:(document.querySelector('.centerband')||{}).style?.left,
+  onInSide:document.querySelectorAll('#score .vf-slot-side .on, #score .vf-slot-side .ring').length,
   label:(document.querySelector('#score .syslabel')||{}).textContent,
   on:document.querySelectorAll('#score .on').length, ring:document.querySelectorAll('#score .ring').length,
   keys:Object.keys(lastKeys).length, keyPitches:Object.keys(lastKeys),
