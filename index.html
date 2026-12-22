@@ -52,6 +52,25 @@
   .note { font-size:11.5px; color:#5a554a; }
   input[type=range] { accent-color:#00f0ff; }
   #seek { width:min(860px,92vw); height:28px; cursor:pointer; }
+
+  /* ---------- tempo dial ---------- */
+  .tempo { display:flex; align-items:center; gap:12px; }
+  .tempo-dial { width:84px; height:84px; border-radius:50%; cursor:grab; touch-action:none; flex:none; }
+  .tempo-dial:active { cursor:grabbing; }
+  .tempo-dial:focus-visible { outline:2px solid #00f0ff; outline-offset:3px; }
+  .tempo-dial svg { display:block; }
+  .tempo-dial .d-face { fill:#101010; stroke:#3a3a3a; }
+  .tempo-dial .d-track { stroke:#2e2e2e; }
+  .tempo-dial .d-arc { stroke:#00f0ff; }
+  .tempo-dial .d-needle { stroke:#e8e4d8; }
+  .tempo-dial .d-hub { fill:#00f0ff; }
+  .tempo-dial .d-tick { stroke:#5a554a; }
+  .tempo-dial .d-detent { fill:#ff2bd6; }
+  .tempo-txt { text-align:left; line-height:1.55; }
+  .tempo-txt .tlabel { font-size:11px; letter-spacing:2px; color:#8a8578; }
+  .tempo-txt .tval { font-size:19px; color:#e8e4d8; }
+  .tempo-txt .tval .unit { font-size:11px; color:#8a8578; letter-spacing:1px; }
+  .tempo-txt .thint { font-size:10.5px; color:#5a554a; letter-spacing:.5px; }
   #nowPlaying { font-size:13px; letter-spacing:1.5px; color:#8a8578; text-align:center; min-height:20px; padding:0 12px;}
   #nowPlaying b { color:#e8e4d8; font-weight:normal; }
   #nowPlaying .sect { color:#ff2bd6; }
@@ -138,6 +157,18 @@
   html[data-theme="warmgray"] button.big { background:#111110; color:#F5F2EB; border-color:#111110; }
   html[data-theme="warmgray"] button.big.playing { background:#F5F2EB; color:#111110; border-color:#111110; }
   html[data-theme="warmgray"] input[type=range] { accent-color:#111110; }
+  html[data-theme="warmgray"] .tempo-txt .tlabel { color:#4a4436; }
+  html[data-theme="warmgray"] .tempo-txt .tval { color:#111110; }
+  html[data-theme="warmgray"] .tempo-txt .tval .unit { color:#4a4436; }
+  html[data-theme="warmgray"] .tempo-txt .thint { color:#55503f; }
+  html[data-theme="warmgray"] .tempo-dial:focus-visible { outline-color:#111110; }
+  html[data-theme="warmgray"] .tempo-dial .d-face { fill:#F4F0E6; stroke:#b9b2a2; }
+  html[data-theme="warmgray"] .tempo-dial .d-track { stroke:#CFC9BB; }
+  html[data-theme="warmgray"] .tempo-dial .d-arc { stroke:#111110; }
+  html[data-theme="warmgray"] .tempo-dial .d-needle { stroke:#111110; }
+  html[data-theme="warmgray"] .tempo-dial .d-hub { fill:#111110; }
+  html[data-theme="warmgray"] .tempo-dial .d-tick { stroke:#b9b2a2; }
+  html[data-theme="warmgray"] .tempo-dial .d-detent { fill:#111110; }
   html[data-theme="warmgray"] .theme-toggle{ border-color:#b9b2a2; }
   html[data-theme="warmgray"] .theme-toggle button{ background:transparent; color:#111110; }
   html[data-theme="warmgray"] .theme-toggle button[aria-pressed="true"]{ background:#111110; color:#F5F2EB; }
@@ -160,6 +191,16 @@
 <div class="row" style="margin-top:8px">
   <button id="playBtn" class="big">▶ PLAY</button>
   <button id="restartBtn">↺ START</button>
+  <div class="tempo">
+    <div id="tempoDial" class="tempo-dial" role="slider" tabindex="0"
+         aria-label="Tempo, beats per minute" aria-valuemin="40" aria-valuemax="110"
+         aria-valuenow="75" aria-valuetext="75 BPM, the piece's true tempo"></div>
+    <div class="tempo-txt">
+      <div class="tlabel">TEMPO</div>
+      <div class="tval"><span id="tempoVal">75</span> <span class="unit">BPM</span></div>
+      <div class="thint">drag the dial, scroll on it, or use arrow keys —<br>double-click for the true 75 · the pitch stays put</div>
+    </div>
+  </div>
 </div>
 <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
 <div id="nowPlaying"><b>0:00</b> / 6:58 &nbsp;·&nbsp; bar <b>1</b> of 128 &nbsp;·&nbsp; <span class="sect">Introduction</span></div>
@@ -529,6 +570,92 @@ document.addEventListener('keydown', function(e){
 });
 (function loop(){ if (!audio.paused && !scrubbing) update(audio.currentTime); requestAnimationFrame(loop); })();
 audio.addEventListener('timeupdate', function(){ if (!scrubbing) update(audio.currentTime); });
+
+/* ---------- tempo dial ----------
+   The audio is the clock: every highlight, the three-bar window, the
+   keyboard, the seek bar and the readouts all follow audio.currentTime,
+   which is a position in the score's own timeline whatever the rate.
+   So the dial only has to set playbackRate (pitch preserved) and the
+   whole page stays in sync at any tempo. */
+var TRUE_BPM = 75, MIN_BPM = 40, MAX_BPM = 110, tempoBpm = TRUE_BPM;
+var dial = document.getElementById('tempoDial');
+var SVGNS = 'http://www.w3.org/2000/svg';
+function svgEl(name, attrs){ var e = document.createElementNS(SVGNS, name); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+var DC = 60, DR = 48, DARC = Math.PI * 1.5 * DR; /* 270 degrees of arc */
+function dialAng(bpm){ return (-135 + (bpm - MIN_BPM) / (MAX_BPM - MIN_BPM) * 270) * Math.PI / 180; }
+function dialPt(a, r){ return [DC + r * Math.sin(a), DC - r * Math.cos(a)]; }
+var tempoArc, tempoNeedle;
+(function buildDial(){
+  var svg = svgEl('svg', {viewBox:'0 0 120 120', width:'100%', height:'100%', 'aria-hidden':'true'});
+  svg.appendChild(svgEl('circle', {'class':'d-face', cx:DC, cy:DC, r:57}));
+  for (var b = MIN_BPM; b <= MAX_BPM; b += 5){
+    var a = dialAng(b), p1 = dialPt(a, 52.5), p2 = dialPt(a, b % 10 === 0 ? 56.5 : 54.5);
+    svg.appendChild(svgEl('line', {'class':'d-tick', x1:p1[0].toFixed(1), y1:p1[1].toFixed(1),
+      x2:p2[0].toFixed(1), y2:p2[1].toFixed(1), 'stroke-width': b % 10 === 0 ? 1.6 : 1}));
+  }
+  var s = dialPt(dialAng(MIN_BPM), DR), en = dialPt(dialAng(MAX_BPM), DR);
+  var d = 'M ' + s[0].toFixed(1) + ' ' + s[1].toFixed(1) +
+          ' A ' + DR + ' ' + DR + ' 0 1 1 ' + en[0].toFixed(1) + ' ' + en[1].toFixed(1);
+  svg.appendChild(svgEl('path', {'class':'d-track', d:d, fill:'none', 'stroke-width':5, 'stroke-linecap':'round'}));
+  tempoArc = svgEl('path', {'class':'d-arc', d:d, fill:'none', 'stroke-width':5, 'stroke-linecap':'round'});
+  svg.appendChild(tempoArc);
+  var det = dialPt(dialAng(TRUE_BPM), DR);
+  svg.appendChild(svgEl('circle', {'class':'d-detent', cx:det[0].toFixed(1), cy:det[1].toFixed(1), r:3}));
+  var nd = dialPt(dialAng(TRUE_BPM), 36);
+  tempoNeedle = svgEl('line', {'class':'d-needle', x1:DC, y1:DC, x2:nd[0].toFixed(1), y2:nd[1].toFixed(1),
+    'stroke-width':4, 'stroke-linecap':'round'});
+  svg.appendChild(tempoNeedle);
+  svg.appendChild(svgEl('circle', {'class':'d-hub', cx:DC, cy:DC, r:5}));
+  dial.appendChild(svg);
+})();
+function setTempo(bpm){
+  tempoBpm = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(bpm)));
+  audio.preservesPitch = true;
+  if ('mozPreservesPitch' in audio) audio.mozPreservesPitch = true;
+  if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
+  audio.playbackRate = tempoBpm / TRUE_BPM;
+  var frac = (tempoBpm - MIN_BPM) / (MAX_BPM - MIN_BPM);
+  tempoArc.setAttribute('stroke-dasharray', (frac * DARC).toFixed(1) + ' ' + DARC.toFixed(1));
+  var nd = dialPt(dialAng(tempoBpm), 36);
+  tempoNeedle.setAttribute('x2', nd[0].toFixed(1)); tempoNeedle.setAttribute('y2', nd[1].toFixed(1));
+  document.getElementById('tempoVal').textContent = tempoBpm;
+  dial.setAttribute('aria-valuenow', tempoBpm);
+  dial.setAttribute('aria-valuetext', tempoBpm + ' BPM' + (tempoBpm === TRUE_BPM ? ", the piece's true tempo" : ''));
+  if (!audio.paused) update(audio.currentTime, true);
+}
+var dialDrag = false;
+function bpmFromPointer(e){
+  var r = dial.getBoundingClientRect();
+  var dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  var a = Math.atan2(dx, -dy) * 180 / Math.PI; /* 0 = straight up, like the needle */
+  a = Math.max(-135, Math.min(135, a));
+  return MIN_BPM + (a + 135) / 270 * (MAX_BPM - MIN_BPM);
+}
+dial.addEventListener('pointerdown', function(e){
+  dialDrag = true;
+  try{ dial.setPointerCapture(e.pointerId); }catch(err){}
+  setTempo(bpmFromPointer(e)); e.preventDefault();
+});
+dial.addEventListener('pointermove', function(e){ if (dialDrag) setTempo(bpmFromPointer(e)); });
+dial.addEventListener('pointerup', function(){ dialDrag = false; });
+dial.addEventListener('pointercancel', function(){ dialDrag = false; });
+var wheelAcc = 0;
+dial.addEventListener('wheel', function(e){
+  e.preventDefault();
+  wheelAcc += e.deltaY;
+  var steps = Math.trunc(wheelAcc / 40);
+  if (steps){ wheelAcc -= steps * 40; setTempo(tempoBpm - steps); }
+}, {passive:false});
+dial.addEventListener('keydown', function(e){
+  var step = {ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1, PageUp:5, PageDown:-5}[e.key];
+  if (step){ setTempo(tempoBpm + step); e.preventDefault(); }
+  else if (e.key === 'Home'){ setTempo(MIN_BPM); e.preventDefault(); }
+  else if (e.key === 'End'){ setTempo(MAX_BPM); e.preventDefault(); }
+});
+dial.addEventListener('dblclick', function(){ setTempo(TRUE_BPM); });
+setTempo(TRUE_BPM);
+window.__tempo = function(){ return {bpm:tempoBpm, rate:audio.playbackRate,
+  preservesPitch:audio.preservesPitch, readout:document.getElementById('tempoVal').textContent}; };
 
 /* ---------- theme ---------- */
 function setTheme(t){
